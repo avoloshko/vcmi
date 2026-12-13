@@ -134,6 +134,16 @@ std::string SavegamePath::getAutosavePath(const StartInfo & startInfo,
 	const CMapHeader & mapHeader,
 	const Calendar & calendar)
 {
+	// Kindle port (VCMI_EINK): one autosave per game, overwritten each time
+	// (still an autosave name: "Autosave-" and digits), not one per day.
+#ifdef VCMI_EINK
+	static const bool eink = getenv("VCMI_EINK") != nullptr;
+#else
+	constexpr bool eink = false;
+#endif
+	if(eink)
+		return getPath(startInfo, mapHeader, "Autosave-0");
+
 	const std::string filename = "Autosave-" + std::to_string(calendar.getMonth())
 		+ std::to_string(calendar.getWeek()) + std::to_string(calendar.getDayOfWeek());
 	return getPath(startInfo, mapHeader, filename);

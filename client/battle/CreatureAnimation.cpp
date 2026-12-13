@@ -54,6 +54,25 @@ float AnimationControls::getAnimationSpeedFactor()
 	return settings["battle"]["speedFactor"].Float();
 }
 
+// Kindle port (VCMI_EINK): on e-ink every animation frame is a panel
+// refresh, so the battle has no animation: creatures hold still while idle
+// (no breathing, no hover animation), the active one's outline doesn't
+// pulse, obstacles don't burn or flow, and everything that happens
+// (attacks, hits, deaths, projectiles, spell effects, fades) plays out at
+// once, in one tick: the same sequence of events, only instant.
+static bool einkStill()
+{
+#ifdef VCMI_EINK
+	static const bool still = getenv("VCMI_EINK") != nullptr;
+#else
+	constexpr bool still = false;
+#endif
+	return still;
+}
+
+constexpr float EINK_INSTANT_FPS = 1000.f;     // frames per second: a whole group in one tick
+constexpr float EINK_INSTANT_SPEED = 1000000.f; // pixels per second: anywhere in one tick
+
 float AnimationControls::getCreatureAnimationSpeed(const CCreature * creature, const CreatureAnimation * anim, ECreatureAnimType type)
 {
 	assert(creature->animation.walkAnimationTime != 0);
@@ -67,16 +86,19 @@ float AnimationControls::getCreatureAnimationSpeed(const CCreature * creature, c
 	const float baseSpeed = 10.f;
 	const float speed = baseSpeed * getAnimationSpeedFactor();
 
+	if(einkStill())
+		return (type == ECreatureAnimType::HOLDING || type == ECreatureAnimType::MOUSEON) ? 0.f : EINK_INSTANT_FPS;
+
 	switch (type)
 	{
 	case ECreatureAnimType::MOVING:
 		return speed / creature->animation.walkAnimationTime;
 
 	case ECreatureAnimType::MOUSEON:
-		return baseSpeed;
+		return einkStill() ? 0.f : baseSpeed;
 
 	case ECreatureAnimType::HOLDING:
-			return creature->animation.idleAnimationTime;
+			return einkStill() ? 0.f : creature->animation.idleAnimationTime;
 
 	case ECreatureAnimType::SHOOT_UP:
 	case ECreatureAnimType::SHOOT_FRONT:
@@ -126,24 +148,32 @@ float AnimationControls::getCreatureAnimationSpeed(const CCreature * creature, c
 float AnimationControls::getProjectileSpeed()
 {
 	// H3 speed: 1250/2500/3750 pixels per second
+	if(einkStill())
+		return EINK_INSTANT_SPEED;
 	return static_cast<float>(getAnimationSpeedFactor() * 1250);
 }
 
 float AnimationControls::getRayProjectileSpeed()
 {
 	// H3 speed: 4000/8000/12000 pixels per second
+	if(einkStill())
+		return EINK_INSTANT_SPEED;
 	return static_cast<float>(getAnimationSpeedFactor() * 4000);
 }
 
 float AnimationControls::getCatapultSpeed()
 {
 	// H3 speed: 200/400/600 pixels per second
+	if(einkStill())
+		return EINK_INSTANT_SPEED;
 	return static_cast<float>(getAnimationSpeedFactor() * 200);
 }
 
 float AnimationControls::getSpellEffectSpeed()
 {
 	// H3 speed: 10/20/30 frames per second
+	if(einkStill())
+		return EINK_INSTANT_FPS;
 	return static_cast<float>(getAnimationSpeedFactor() * 10);
 }
 
@@ -163,12 +193,16 @@ float AnimationControls::getFlightDistance(const CCreature * creature)
 float AnimationControls::getFadeInDuration()
 {
 	// H3 speed: 500/250/166 ms
+	if(einkStill())
+		return 0.001f;
 	return 0.5f / getAnimationSpeedFactor();
 }
 
 float AnimationControls::getObstaclesSpeed()
 {
 	// H3 speed: 20 frames per second, irregardless of speed setting.
+	if(einkStill())
+		return 0.f;
 	return 20.f;
 }
 
@@ -317,6 +351,9 @@ void CreatureAnimation::playOnce( ECreatureAnimType type )
 
 inline int getBorderStrength(float time)
 {
+	if(einkStill())
+		return 255;
+
 	float borderStrength = fabs(std::round(time) - time) * 2; // generate value in range 0-1
 
 	return static_cast<int>(borderStrength * 155 + 100); // scale to 0-255

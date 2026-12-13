@@ -626,6 +626,29 @@ void MapViewController::onHeroMoved(const CGHeroInstance * obj, const int3 & fro
 	else // instant movement
 	{
 		addObject(movingObject);
+
+		// Kindle port (VCMI_EINK): moving the view redraws the whole map,
+		// a slow full refresh on e-ink. So it stays where it is (you move
+		// it), unless your hero steps to its edge or out of it; enemy
+		// heroes are never followed.
+#ifdef VCMI_EINK
+		static const bool eink = getenv("VCMI_EINK") != nullptr;
+#else
+		constexpr bool eink = false;
+#endif
+		if(eink)
+		{
+			if(obj->tempOwner != GAME->interface()->playerID)
+				return;
+			Rect view = model->getTilesTotalRect();
+			int3 at = movingObject->visitablePos();
+			bool inside = at.z == model->getLevel()
+				&& at.x > view.left() && at.x < view.right() - 1
+				&& at.y > view.top() && at.y < view.bottom() - 1;
+			if(inside)
+				return;
+		}
+
 		setViewCenter(movingObject->visitablePos());
 	}
 }

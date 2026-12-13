@@ -444,7 +444,11 @@ void SelectionTab::toggleMode()
 			inputName->enable();
 			inputName->activate();
 			if(!restoreSelection)
-				inputName->setText(LIBRARY->generaltexth->translate("core.genrltxt.11"));
+			{
+				// Kindle (no keyboard): the next SAVE<n> instead of "New game"
+				std::string next = einkNextSaveName();
+				inputName->setText(next.empty() ? LIBRARY->generaltexth->translate("core.genrltxt.11") : next);
+			}
 			break;
 
 		case ESelectionScreen::campaignList:
@@ -1026,10 +1030,56 @@ void SelectionTab::selectFirstFile()
 
 	if(tabType == ESelectionScreen::saveGame && inputName->getText().empty())
 		inputName->setText(LIBRARY->generaltexth->translate("core.genrltxt.11"));
+
+	// Kindle (no keyboard): the default name, or a SAVE<n> picked before the
+	// list was read, becomes the next free SAVE<n>.
+	if(tabType == ESelectionScreen::saveGame && inputName)
+	{
+		std::string next = einkNextSaveName();
+		const std::string & text = inputName->getText();
+		bool auto_ = text == LIBRARY->generaltexth->translate("core.genrltxt.11")
+			|| (boost::algorithm::istarts_with(text, "SAVE") && text.size() > 4 && std::all_of(text.begin() + 4, text.end(), ::isdigit));
+		if(!next.empty() && auto_ && !boost::algorithm::iequals(text, next) && selectionPos >= curItems.size())
+			inputName->setText(next);
+	}
+}
+
+std::string SelectionTab::einkNextSaveName() const
+{
+#ifdef VCMI_EINK
+	static const bool eink = getenv("VCMI_EINK") != nullptr;
+#else
+	constexpr bool eink = false;
+#endif
+	if(!eink)
+		return "";
+	// SAVE1, SAVE2, ...: one more than the highest there is
+	int highest = 0;
+	for(const auto & item : allItems)
+	{
+		if(item->isFolder)
+			continue;
+		std::string name = item->fileURI.substr(item->fileURI.find_last_of('/') + 1);
+		if(name.size() > 4 && boost::algorithm::istarts_with(name, "SAVE") && std::all_of(name.begin() + 4, name.end(), ::isdigit))
+			highest = std::max(highest, std::stoi(name.substr(4)));
+	}
+	return "SAVE" + std::to_string(highest + 1);
 }
 
 void SelectionTab::selectNewestFile(bool skipAutosaves)
 {
+	// Kindle (no keyboard): saving starts with nothing selected and the
+	// next free SAVE<n> as the name (tapping a save still picks it, to
+	// overwrite it).
+	if(tabType == ESelectionScreen::saveGame && !einkNextSaveName().empty())
+	{
+		selectionPos = curItems.size();
+		notifySelection(nullptr);
+		if(inputName)
+			inputName->setText(einkNextSaveName());
+		return;
+	}
+
 	time_t newestTime = 0;
 	std::string newestFile = "";
 	for(const auto & item : curItems)

@@ -42,6 +42,24 @@ void BattleHero::tick(uint32_t msPassed)
 
 	float timePassed = msPassed / 1000.f;
 
+	// Kindle port (VCMI_EINK): on e-ink every frame is a panel refresh. The
+	// flag doesn't wave, and the hero holds still while idle; any other phase
+	// (casting a spell, cheering, despair) is over at once, and so is the idle
+	// one when something waits for it to end (onPhaseFinished).
+#ifdef VCMI_EINK
+	static const bool einkStill = getenv("VCMI_EINK") != nullptr;
+#else
+	constexpr bool einkStill = false;
+#endif
+	if(einkStill)
+	{
+		if(phase == EHeroAnimType::HOLDING && !phaseFinishedCallback)
+			return;
+		currentFrame = 0.f;
+		switchToNextPhase();
+		return;
+	}
+
 	flagCurrentFrame += currentSpeed * timePassed;
 	currentFrame += currentSpeed * timePassed;
 

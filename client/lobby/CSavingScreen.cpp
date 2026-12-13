@@ -116,6 +116,14 @@ void CSavingScreen::saveGame()
 	if(!(tabSel && tabSel->inputName && tabSel->inputName->getText().size()))
 		return;
 
+	// Kindle (no keyboard): still the default name: the next free SAVE<n>.
+	if(tabSel->inputName->getText() == LIBRARY->generaltexth->translate("core.genrltxt.11"))
+	{
+		std::string next = tabSel->einkNextSaveName();
+		if(!next.empty())
+			tabSel->inputName->setText(next);
+	}
+
 	std::string path = "Saves/" + tabSel->curFolder + tabSel->inputName->getText();
 
 	auto overWrite = [this, path]() -> void

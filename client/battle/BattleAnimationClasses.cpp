@@ -30,6 +30,21 @@
 #include "../../lib/spells/CSpell.h"
 #include "../../lib/CStack.h"
 
+// Kindle port (VCMI_EINK): on e-ink every frame is a panel refresh, so the
+// battle has no animation (see also AnimationControls): a moving unit
+// appears on its destination hex at once (facing the way its last step
+// goes), without the start/end moving animations, and a melee attack's hit
+// comes at once.
+static bool einkInstantMoves()
+{
+#ifdef VCMI_EINK
+	static const bool instant = getenv("VCMI_EINK") != nullptr;
+#else
+	constexpr bool instant = false;
+#endif
+	return instant;
+}
+
 static std::optional<std::pair<BattleHex, BattleHex>> getLongWeaponLineHexes(const BattleHex & defenderHex, BattleHex::EDir direction)
 {
 	try
@@ -338,7 +353,9 @@ void MeleeAttackAnimation::tick(uint32_t msPassed)
 	size_t currentFrame = stackAnimation(attackingStack)->getCurrentFrame();
 	size_t totalFrames = stackAnimation(attackingStack)->framesInGroup(getGroup());
 
-	if ( currentFrame * 2 >= totalFrames )
+	// (e-ink: the attack plays out in one tick, which could skip its
+	// middle: the hit comes at once)
+	if ( currentFrame * 2 >= totalFrames || einkInstantMoves() )
 		owner.executeAnimationStage(EAnimationEvents::HIT);
 
 	AttackAnimation::tick(msPassed);
@@ -373,6 +390,17 @@ bool MovementAnimation::init()
 	}
 
 	logAnim->debug("CMovementAnimation::init: stack %s moves %d -> %d", stack->getName(), prevHex, nextHex);
+
+	if(einkInstantMoves())
+	{
+		BattleHex from = destTiles.size() > 1 ? destTiles[destTiles.size() - 2] : prevHex;
+		BattleHex to = destTiles.back();
+		if(owner.stacksController->shouldRotate(stack, from, to))
+			rotateStack(from);
+		myAnim->pos.moveTo(owner.stacksController->getStackPositionAtHex(to, stack));
+		delete this;
+		return false;
+	}
 
 	//reverse unit if necessary
 	if(owner.stacksController->shouldRotate(stack, prevHex, nextHex))
@@ -498,6 +526,12 @@ bool MovementEndAnimation::init()
 	logAnim->debug("CMovementEndAnimation::init: stack %s", stack->getName());
 	myAnim->pos.moveTo(owner.stacksController->getStackPositionAtHex(nextHex, stack));
 
+	if(einkInstantMoves())
+	{
+		delete this; // (the destructor sets the unit back to standing)
+		return false;
+	}
+
 	ENGINE->sound().playSound(stack->unitType()->sounds.endMoving);
 
 	auto groupID = ECreatureAnimType::MOVE_END;
@@ -543,6 +577,12 @@ bool MovementStartAnimation::init()
 	}
 
 	logAnim->debug("CMovementStartAnimation::init: stack %s", stack->getName());
+
+	if(einkInstantMoves())
+	{
+		delete this;
+		return false;
+	}
 	ENGINE->sound().playSound(stack->unitType()->sounds.startMoving);
 
 	auto groupID = ECreatureAnimType::MOVE_START;

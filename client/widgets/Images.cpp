@@ -431,6 +431,22 @@ void CShowableAnim::show(Canvas & to)
 
 void CShowableAnim::tick(uint32_t msPassed)
 {
+	// Kindle port (VCMI_EINK): on e-ink every frame is a panel refresh, so
+	// animated images (town buildings, creature portraits, the info bar...)
+	// don't animate: a looping one stays on its frame, a play-once one
+	// shows its last frame (what it ends on) at once.
+#ifdef VCMI_EINK
+	static const bool einkStill = getenv("VCMI_EINK") != nullptr;
+#else
+	constexpr bool einkStill = false;
+#endif
+	if(einkStill)
+	{
+		if((flags & PLAY_ONCE) && last > 0)
+			frame = last - 1;
+		return;
+	}
+
 	if ((flags & PLAY_ONCE) && frame + 1 == last)
 		return;
 

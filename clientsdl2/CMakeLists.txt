@@ -121,6 +121,20 @@ target_link_libraries(vcmisdl2 PUBLIC
 		vcmiclientcommon vcmi SDL2::SDL2 SDL2::Image SDL2::Mixer SDL2::TTF libsquish::libsquish
 )
 
+# Kindle port (kindle/README.md): frames shown on the e-ink panel through the
+# framebuffer and FBInk (FBINK_DIR: FBInk, built as a static library by
+# kindle/build.sh), touch input.
+if(ENABLE_EINK)
+	set(FBINK_DIR "${CMAKE_SOURCE_DIR}/kindle/third_party/FBInk" CACHE PATH "FBInk, built (Release/libfbink.a)")
+	if(NOT EXISTS "${FBINK_DIR}/Release/libfbink.a")
+		message(FATAL_ERROR "${FBINK_DIR}/Release/libfbink.a not found: build FBInk first (kindle/build.sh does)")
+	endif()
+	set(EINK_SRC "${CMAKE_SOURCE_DIR}/kindle/src")
+	target_sources(vcmisdl2 PRIVATE ${EINK_SRC}/EinkPresenter.cpp ${EINK_SRC}/EinkInput.cpp)
+	target_include_directories(vcmisdl2 PRIVATE ${EINK_SRC} ${FBINK_DIR})
+	target_link_libraries(vcmisdl2 PRIVATE ${FBINK_DIR}/Release/libfbink.a)
+endif()
+
 if(ENABLE_VIDEO)
 	target_compile_definitions(vcmisdl2 PRIVATE ENABLE_VIDEO)
 	target_link_libraries(vcmisdl2 PRIVATE

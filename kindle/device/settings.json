@@ -1,0 +1,27 @@
+{
+	"general" : {
+		"autosaveCountLimit" : 1
+	},
+	"video" : {
+		"resolution" : { "width" : 800, "height" : 600, "scaling" : 100 },
+		"fullscreen" : false,
+		"targetfps" : 10,
+		"vsync" : false,
+		"showIntro" : false,
+		"cursor" : "hardware",
+		"upscalingFilter" : "none"
+	},
+	"adventure" : {
+		"heroMoveTime" : 0,
+		"enemyMoveTime" : 0,
+		"objectAnimation" : false,
+		"terrainAnimation" : false,
+		"smoothDragging" : false,
+		"leftButtonDrag" : true,
+		"borderScroll" : false,
+		"backgroundDimLevel" : 0
+	},
+	"battle" : {
+		"speedFactor" : 6
+	}
+}

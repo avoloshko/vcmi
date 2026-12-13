@@ -32,6 +32,10 @@
 
 #include <vstd/DateUtils.h>
 
+#ifdef VCMI_EINK
+#include "EinkPresenter.h"
+#endif
+
 #ifdef VCMI_ANDROID
 #include "lib/CAndroidVMHelper.h"
 #endif
@@ -174,6 +178,17 @@ Point ScreenHandler::getRenderResolution() const
 {
 	assert(mainRenderer != nullptr);
 
+#ifdef VCMI_EINK
+	// Kindle: render at the size that fills the e-ink panel (whatever the
+	// settings say), not the off-screen window's (SDL's off-screen display
+	// is 1024x768).
+	{
+		int w, h;
+		if(eink::gameResolution(w, h))
+			return Point(w, h);
+	}
+#endif
+
 	Point result;
 	SDL_GetRendererOutputSize(mainRenderer, &result.x, &result.y);
 
@@ -182,6 +197,14 @@ Point ScreenHandler::getRenderResolution() const
 
 Point ScreenHandler::getPreferredWindowResolution() const
 {
+#ifdef VCMI_EINK
+	// Kindle: the size that fills the e-ink panel with a whole pixel scale.
+	{
+		int w, h;
+		if(eink::gameResolution(w, h))
+			return Point(w, h);
+	}
+#endif
 	if (getPreferredWindowMode() == EDisplayMode::FULLSCREEN)
 	{
 		SDL_Rect bounds;
@@ -288,6 +311,15 @@ void ScreenHandler::recreateWindowAndScreenBuffers()
 #ifndef VCMI_MOBILE
 static void setWindowedGeometry(SDL_Window * window, int displayIndex, Point resolution, bool center)
 {
+#ifdef VCMI_EINK
+	// Kindle: the off-screen window is the panel's size (its pixels are the
+	// touch input's coordinates), not clamped to SDL's off-screen display.
+	if(eink::enabled())
+	{
+		SDL_SetWindowSize(window, resolution.x, resolution.y);
+		return;
+	}
+#endif
 	SDL_Rect bounds;
 	if(SDL_GetDisplayUsableBounds(displayIndex, &bounds) != 0)
 	{
@@ -595,7 +627,13 @@ void ScreenHandler::validateSettings()
 		}
 	}
 
+	// Kindle: the window is off-screen and its size is the e-ink panel's,
+	// whatever size SDL's off-screen display claims.
+#ifdef VCMI_EINK
+	if (getPreferredWindowMode() == EDisplayMode::WINDOWED && !eink::enabled())
+#else
 	if (getPreferredWindowMode() == EDisplayMode::WINDOWED)
+#endif
 	{
 		//we only check that our desired window size fits on screen
 		int displayIndex = getPreferredDisplayIndex();
@@ -728,6 +766,14 @@ Canvas ScreenHandler::createOffscreenCanvas(const Point & size) const
 
 void ScreenHandler::updateScreenTexture()
 {
+#ifdef VCMI_EINK
+	// Kindle: the frame goes to the e-ink panel instead of the SDL window.
+	if(eink::enabled())
+	{
+		eink::present(screen, mainWindow);
+		return;
+	}
+#endif
 	if(colorScheme == ColorScheme::NONE)
 	{
 		SDL_UpdateTexture(screenTexture, nullptr, screen->pixels, screen->pitch);
@@ -745,6 +791,15 @@ void ScreenHandler::updateScreenTexture()
 
 void ScreenHandler::presentScreenTexture()
 {
+#ifdef VCMI_EINK
+	if(eink::enabled())
+	{
+		// nothing to show in the (off-screen) SDL window; and outside the
+		// interface lock, the place to wait when the picture is still
+		eink::idleWait();
+		return;
+	}
+#endif
 	SDL_RenderClear(mainRenderer);
 	SDL_RenderCopy(mainRenderer, screenTexture, nullptr, nullptr);
 	ENGINE->cursor().render();

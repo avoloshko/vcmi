@@ -50,6 +50,15 @@ endif()
 # Platform-independent options
 
 option(ENABLE_CLIENT "Enable compilation of game client" ON)
+
+# Kindle port (kindle/README.md): e-ink display and touch (clientsdl2), and
+# e-ink behaviour in the game (no animations, a still map, SAVE<n> names,
+# one autosave, audio off), for every target. Each also needs VCMI_EINK=1 at
+# run time; without the option none of it is compiled in.
+option(ENABLE_EINK "Kindle e-ink build (kindle/README.md)" OFF)
+if(ENABLE_EINK)
+	add_compile_definitions(VCMI_EINK)
+endif()
 option(ENABLE_VIDEO "Enable video support using ffmpeg" ON)
 option(ENABLE_TRANSLATIONS "Enable generation of translations for launcher and editor" ON)
 option(ENABLE_MINIMAL_LIB "Build only core parts of vcmi library that are required for game lobby" OFF)

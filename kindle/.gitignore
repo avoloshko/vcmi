@@ -1,0 +1,5 @@
+# kindle/build.sh's output and downloads
+/build/
+/dist/
+/third_party/
+!/build-inside.sh

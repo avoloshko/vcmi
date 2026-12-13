@@ -117,6 +117,10 @@ class SelectionTab : public CIntObject
 	int findSelectable(int index, int direction) const;
 public:
 	std::vector<std::shared_ptr<ElementInfo>> allItems;
+
+	/// Kindle port (VCMI_EINK, no keyboard): the next free "SAVE<n>" name, or
+	/// "" when not in e-ink mode.
+	std::string einkNextSaveName() const;
 	std::vector<std::shared_ptr<ElementInfo>> curItems;
 	std::string curFolder;
 	size_t selectionPos;
