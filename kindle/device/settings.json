@@ -1,4 +1,7 @@
 {
+	"logging" : {
+		"loggers" : [ { "domain" : "global", "level" : "warn" } ]
+	},
 	"general" : {
 		"autosaveCountLimit" : 1
 	},

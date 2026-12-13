@@ -6,8 +6,8 @@
 #
 # Settings, saves and logs go to home/; the Heroes 3 files to
 # home/data/vcmi/{Data,Maps,Mp3}. The first run starts from
-# defaults/settings.json: e-ink friendly (2x scaled 1240x930 landscape, 10
-# fps, instant movement, no map animations, fastest battles).
+# defaults/settings.json: e-ink friendly (800x600, 10 fps, instant
+# movement, no map animations, fastest battles, warnings-only log).
 dir=$(cd "$(dirname "$0")" && pwd)
 home=$dir/home
 mkdir -p "$home/config/vcmi" "$home/cache" "$home/data/vcmi"
@@ -24,8 +24,12 @@ if grep -q '"autosaveCountLimit"' "$settings"; then
 elif grep -q '"general" : {' "$settings"; then
     sed -i 's/"general" : {/"general" : {\n\t\t"autosaveCountLimit" : 1,/' "$settings"
 else
-    sed -i '0,/{/s/{/{\n\t"general" : {\n\t\t"autosaveCountLimit" : 1\n\t},/' "$settings"
+    sed -i '1s/^{/{\n\t"general" : {\n\t\t"autosaveCountLimit" : 1\n\t},/' "$settings"
 fi
+# The log file: warnings and errors only. VCMI's default is everything
+# (trace: a line per network message), written to /mnt/us, whose FUSE
+# file system then takes half a core while the AI plays.
+grep -q '"logging"' "$settings" || sed -i '1s/^{/{\n\t"logging" : {\n\t\t"loggers" : [ { "domain" : "global", "level" : "warn" } ]\n\t},/' "$settings"
 export HOME="$home"
 export XDG_DATA_HOME="$home/data" XDG_CONFIG_HOME="$home/config" XDG_CACHE_HOME="$home/cache"
 export GCONV_PATH="$dir/lib/gconv"
