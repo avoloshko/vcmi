@@ -1,0 +1,92 @@
+# The only workflow in this fork: VCMI for Kindle (kindle/README.md).
+#
+# Every push and pull request: builds the game for Kindle (ARM hard-float,
+# glibc) and keeps it as a build artifact. A tag kindle-v<version> also
+# publishes a GitHub Release with vcmi-kindle-<version>.zip, built here,
+# with a provenance attestation. No other platform is built or released.
+name: Kindle
+
+on:
+  push:
+    branches: [develop]
+    tags: ['kindle-v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kindle-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    # Debian trixie: its armhf packages are what the game is built and
+    # tested with (kindle/docker/install-deps.sh).
+    container: debian:trixie
+    steps:
+      - name: Git (for checkout)
+        run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates
+
+      # (VCMI's submodules are for parts the Kindle build leaves out.)
+      - uses: actions/checkout@v4
+
+      - name: Build environment
+        run: sh kindle/docker/install-deps.sh
+
+      - name: Build
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          sh kindle/build.sh --native package
+
+      - name: Zip
+        id: zip
+        run: |
+          case "$GITHUB_REF" in
+            refs/tags/kindle-v*) version=${GITHUB_REF#refs/tags/kindle-v} ;;
+            *) version=$(git rev-parse --short HEAD) ;;
+          esac
+          name=vcmi-kindle-$version
+          # Unzipped onto the Kindle's USB drive (/mnt/us): vcmi/ and the
+          # launcher in documents/.
+          mkdir -p out/documents
+          cp -a kindle/dist/vcmi out/vcmi
+          cp kindle/dist/vcmi/VCMI.sh out/documents/VCMI.sh
+          (cd out && zip -qry9 "../$name.zip" vcmi documents)
+          ls -l "$name.zip"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.zip.outputs.name }}
+          path: ${{ steps.zip.outputs.name }}.zip
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/kindle-v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: out/*.zip
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" out/*.zip --repo "$GITHUB_REPOSITORY" \
+            --title "VCMI for Kindle ${TAG#kindle-v}" \
+            --notes "Heroes of Might and Magic III (VCMI) for Kindle e-readers. Unzip onto the Kindle's USB drive and add your own Heroes 3 game files: see [kindle/README.md](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/kindle/README.md). No game data is included."
